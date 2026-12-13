@@ -15,6 +15,42 @@ python3 -m http.server 8808 --bind 127.0.0.1
 打开 <http://127.0.0.1:8808/index.html>。必须走 HTTP，直接双击 index.html 会因为
 `fetch('data.json')` 的 file:// 限制而空白。
 
+## 直链（appstorrent 深度抓取）
+
+`enrich.py` 会逐条打开 appstorrent.ru 详情页，把「Скачать бесплатно」后面的真实网盘
+地址抽出来：
+
+```bash
+python3 enrich.py               # 增量抓取（已缓存的跳过），4 线程
+python3 enrich.py --workers 5   # 加并发
+python3 enrich.py --parse-only  # 只用 raw/detail 缓存重解析，不联网
+python3 enrich.py --limit 10    # 只处理前 10 条
+```
+
+- 缓存：`raw/detail/<post-id>.html`，可断点续跑；367 页约 7 分钟。
+- 覆盖：**363/367 条拿到直链，共 1317 个**（MediaFire 749 + Mail.ru 568）。
+  剩下 4 条（Strata / Tasks / RoboCop / Activity Switchboard）页面上有下载按钮但正文里
+  没挂任何网盘链接，属站点侧未上传镜像，登录也拿不到。
+- 每条平均 2.1 个版本变体、3.6 个链接：同一 App 的历史版本会各自成组，组内是
+  不同网盘。链接按 MediaFire → Google Drive → MEGA → Mail.ru 排序，直链 dmg 优先。
+
+写入 `data.json` 的新字段：
+
+```json
+"dl": {
+  "size": "5,4 ГБ",
+  "hosts": ["MediaFire", "Mail.ru"],
+  "n": 4,
+  "variants": [
+    {"label": "Русская версия",
+     "links": [{"host": "MediaFire", "url": "https://www.mediafire.com/file/.../x.dmg/file"}]}
+  ]
+}
+```
+
+同时补 `lang / activation / dev / released / tested / compat / about` 等详情字段
+（仅在原条目缺值时填充）。
+
 ## 数据
 
 `data.json` — 1023 条，按 URL 去重：
@@ -44,6 +80,14 @@ ONLY_CACHE=1 python3 fetch.py # 只重解析 raw/ 缓存，不联网
 - 抓取用系统 `curl`（urllib 会 IncompleteRead），每站重试 4 次、间隔 2.5s，站间 1.6s。
 - 想加站点：在 `fetch.py` 里加一个 `parse_<site>()`，并登记到 `SITES`、`SRC_ORDER`。
 - `classify()` 决定中文分组（先匹配 `cat`，再匹配 `title` 的 `GROUP_MAP` 关键词）。
+
+## 界面行为
+
+- 卡片 meta 行里的 `⬇ N` 按钮 = 该条抓到的直链数，点开是下载弹窗：按版本分组、
+  标出网盘名与文件名，可单条复制/打开，也可「复制全部链接」。
+- 来源行末尾的 `⬇ 仅直链 363` 开关只显示有直链的条目。
+- 搜索会连带匹配网盘主机名和文件名（例如搜 `mediafire`、`dmg` 都能命中）。
+- 卡片本体点击仍跳原站详情页，弹窗底部也有「打开原站页面」。
 
 ## 已知情况
 

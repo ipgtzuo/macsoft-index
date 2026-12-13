@@ -78,6 +78,35 @@ select{background:var(--bg2);color:var(--fg);border:1px solid var(--line);border
 .cat{color:var(--dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tag{font-size:10.5px;padding:1px 6px;border-radius:5px;background:var(--bg2);border:1px solid var(--line);color:var(--dim)}
 
+/* 下载弹窗 */
+.dlbtn{margin-left:auto;background:rgba(76,141,255,.14);color:#8ec0ff;border:1px solid rgba(76,141,255,.35);
+  border-radius:7px;padding:2px 8px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap}
+.dlbtn:hover{background:rgba(76,141,255,.26);color:#cfe0ff}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);z-index:60;
+  display:none;align-items:center;justify-content:center;padding:24px}
+#modal.on{display:flex}
+.mbox{width:min(760px,100%);max-height:82vh;display:flex;flex-direction:column;
+  background:#14171d;border:1px solid #2a2f3a;border-radius:16px;box-shadow:0 30px 80px -20px #000;overflow:hidden}
+.mhead{padding:18px 22px 14px;border-bottom:1px solid #232830;display:flex;gap:12px;align-items:flex-start}
+.mhead h3{margin:0;font-size:15px;line-height:1.45;font-weight:650;flex:1}
+.mx{background:none;border:0;color:#7b8492;font-size:22px;line-height:1;cursor:pointer;padding:0 2px}
+.mx:hover{color:#fff}
+.mmeta{padding:12px 22px;display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid #1e232b;font-size:12px;color:#8b94a3}
+.mmeta span{background:#1c212a;border-radius:6px;padding:3px 9px}
+.mbody{overflow:auto;padding:6px 22px 18px}
+.dlv{margin-top:14px}
+.dlv-l{font-size:12px;color:#a9b3c2;margin-bottom:7px;padding-left:2px;
+  border-left:2px solid #3a4a5e;padding-left:8px}
+.dlrow{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:9px;background:#191d24;
+  border:1px solid #22272f;margin-bottom:6px}
+.dlh{flex:0 0 92px;font-size:11px;font-weight:700;color:#8ec0ff;text-transform:none}
+.dlu{flex:1;font-size:11.5px;color:#98a2b1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.mini{flex:0 0 auto;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid #2d3440;
+  background:#1f242c;color:#c8d2e0;cursor:pointer;text-decoration:none}
+.mini:hover{border-color:#4c8dff;color:#fff}
+.mfoot{padding:12px 22px;border-top:1px solid #232830;display:flex;gap:10px;justify-content:flex-end;font-size:12px}
+.mfoot .mini{padding:6px 14px}
 .empty{padding:80px 0;text-align:center;color:var(--dim2)}
 .more{display:block;margin:26px auto 0;padding:10px 22px;background:var(--card);border:1px solid var(--line);
   color:var(--fg);border-radius:10px;cursor:pointer;font-size:13px}
@@ -110,10 +139,18 @@ footer{margin-top:46px;padding-top:18px;border-top:1px solid var(--line);color:v
   </footer>
 </div>
 
+<div id="modal">
+  <div class="mbox">
+    <div class="mhead"><h3 id="mtitle"></h3><button class="mx" id="mclose">×</button></div>
+    <div class="mmeta" id="mmeta"></div>
+    <div class="mbody" id="mbody"></div>
+    <div class="mfoot"><button class="mini" id="mall">复制全部链接</button><a class="mini" id="mpage" target="_blank" rel="noopener noreferrer">打开原站页面</a></div>
+  </div>
+</div>
 <script>
 const SRC_ORDER = ["imacos","xclient","macked","appstorrent","torrentmac"];
 const TYPE_LABEL = {all:"全部", app:"软件", game:"游戏", plugin:"插件"};
-let DATA = [], view = [], type = "all", srcs = new Set(), groups = new Set(), sort = "mix", page = 0;
+let DATA = [], view = [], type = "all", srcs = new Set(), groups = new Set(), sort = "mix", page = 0, onlyDl = false;
 const PAGE = 96;
 
 const $ = s => document.querySelector(s);
@@ -128,12 +165,14 @@ function dateVal(d){
 function apply(){
   const q = $("#q").value.trim().toLowerCase();
   view = DATA.filter(it=>{
+    if(onlyDl && !(it.dl && it.dl.n)) return false;
     if(type!=="all" && it.type!==type) return false;
     if(srcs.size && !srcs.has(it.src)) return false;
     if(groups.size && !groups.has(it.group)) return false;
     if(sort==="native" && !/native/i.test(it.mode||"")) return false;
     if(!q) return true;
-    const hay = (it.title+" "+it.cat+" "+(it.group||"")+" "+it.srcName+" "+(it.excerpt||"")+" "+(it.arch||"")+" "+(it.osver||"")+" "+(it.ver||"")).toLowerCase();
+    const dlh = it.dl ? (it.dl.hosts||[]).join(" ") + " " + (it.dl.variants||[]).flatMap(v=>[v.label, ...v.links.map(l=>l.url.split("/").pop()||"")]).join(" ") : "";
+    const hay = (it.title+" "+it.cat+" "+(it.group||"")+" "+it.srcName+" "+(it.excerpt||"")+" "+(it.arch||"")+" "+(it.osver||"")+" "+(it.ver||"")+" "+dlh).toLowerCase();
     return q.split(/\s+/).every(w=>hay.includes(w));
   });
   if(sort==="mix"){
@@ -193,9 +232,58 @@ function card(it){
     <div class="body">
       <div class="ttl">${esc(it.title)}</div>
       ${it.cat ? `<div class="cat">${esc(it.cat)}</div>` : ""}
-      <div class="meta">${bits.join("")}</div>
+      <div class="meta">${bits.join("")}${it.dl && it.dl.n ? `<span class="dlbtn" data-dl="1">⬇ ${it.dl.n}</span>` : ""}</div>
     </div>`;
+  const db = el.querySelector(".dlbtn");
+  if(db) db.onclick = e => { e.preventDefault(); e.stopPropagation(); openDl(it); };
   return el;
+}
+
+function openDl(it){
+  const d = it.dl || {};
+  $("#mtitle").textContent = it.title;
+  const meta = [];
+  if(d.size) meta.push("总大小 " + d.size);
+  if(it.build) meta.push(it.build);
+  if(it.arch) meta.push(String(it.arch).slice(0, 24));
+  if(it.activation) meta.push("激活 " + String(it.activation).slice(0, 30));
+  if(d.n) meta.push(d.n + " 个直链");
+  meta.push(it.srcName);
+  $("#mmeta").innerHTML = meta.map(m => `<span>${esc(m)}</span>`).join("");
+
+  const rows = (d.variants || []).map(v => `
+    <div class="dlv">
+      <div class="dlv-l">${esc(v.label)}</div>
+      ${v.links.map(l => {
+        const segs = l.url.split("?")[0].split("/").filter(Boolean);
+        let fn = segs[segs.length - 1];
+        if(fn === "file" || fn === l.host) fn = segs[segs.length - 2] || "";
+        try { fn = decodeURIComponent(fn); } catch(_) {}
+        fn = (fn || l.url).replace(/\+/g, " ").slice(0, 74);
+        return `<div class="dlrow">
+          <span class="dlh">${esc(l.host)}</span>
+          <span class="dlu" title="${esc(l.url)}">${esc(fn)}</span>
+          <button class="mini" data-copy="${esc(l.url)}">复制</button>
+          <a class="mini" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">打开</a>
+        </div>`;
+      }).join("")}
+    </div>`).join("");
+  $("#mpage").href = it.url;
+  $("#mbody").innerHTML = rows || '<div class="empty">这条没有抓到直链</div>';
+  $("#mbody").querySelectorAll("[data-copy]").forEach(b => b.onclick = () => copy(b.dataset.copy, b));
+  $("#mall").onclick = () => {
+    const all = (d.variants || []).flatMap(v => v.links.map(l => l.url)).join("\n");
+    copy(all, $("#mall"));
+  };
+  $("#modal").classList.add("on");
+}
+
+function copy(text, btn){
+  const done = () => { const t = btn.textContent; btn.textContent = "已复制"; setTimeout(() => btn.textContent = t, 1200); };
+  navigator.clipboard?.writeText(text).then(done).catch(() => {
+    const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand("copy"); ta.remove(); done();
+  });
 }
 
 function buildControls(){
@@ -216,9 +304,13 @@ function buildControls(){
 
   const bySrc = {};
   DATA.forEach(i=>bySrc[i.src]=(bySrc[i.src]||0)+1);
+  const nDl = DATA.filter(i=>i.dl && i.dl.n).length;
   $("#srcbar").innerHTML = [...SRC_ORDER.filter(s=>bySrc[s]),...Object.keys(bySrc).filter(s=>!SRC_ORDER.includes(s))]
     .map(s=>`<div class="chip" data-src="${s}">${esc((DATA.find(d=>d.src===s)||{}).srcName||s)}
-      <span style="color:#5f6773">${bySrc[s]}</span></div>`).join("");
+      <span style="color:#5f6773">${bySrc[s]}</span></div>`).join("")
+    + (nDl ? `<div class="chip" id="onlydl" title="只看已抓到直链的条目">⬇ 仅直链 <span style="color:#5f6773">${nDl}</span></div>` : "");
+  const od = $("#onlydl");
+  if(od) od.onclick = e => { e.stopPropagation(); onlyDl = !onlyDl; od.classList.toggle("on", onlyDl); apply(); };
 
   const byGroup = {};
   DATA.forEach(i=>byGroup[i.group]=(byGroup[i.group]||0)+1);
@@ -243,7 +335,7 @@ function buildControls(){
   });
   $("#sort").addEventListener("change", e=>{ sort = e.target.value; apply(); });
   $("#srcbar").addEventListener("click", e=>{
-    const c = e.target.closest(".chip"); if(!c) return;
+    const c = e.target.closest(".chip"); if(!c || !c.dataset.src) return;
     const s = c.dataset.src;
     if(srcs.has(s)){ srcs.delete(s); c.classList.remove("on"); }
     else { srcs.add(s); c.classList.add("on"); }
@@ -251,6 +343,10 @@ function buildControls(){
   });
   $("#more").addEventListener("click", ()=>{ page++; render(false); });
 }
+
+$("#mclose").onclick = () => $("#modal").classList.remove("on");
+$("#modal").onclick = e => { if(e.target.id === "modal") $("#modal").classList.remove("on"); };
+document.addEventListener("keydown", e => { if(e.key === "Escape") $("#modal").classList.remove("on"); });
 
 let tId;
 $("#q").addEventListener("input", ()=>{ clearTimeout(tId); tId = setTimeout(apply, 130); });
