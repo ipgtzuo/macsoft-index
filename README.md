@@ -149,6 +149,16 @@ https://clocloXX.cloud.mail.ru/weblink/view/A/B
 
 Mail.ru 和 MediaFire 在国内都需要代理才能连。
 
+### torrentmac 的 BT
+
+torrentmac 那 10156 条的详情页里有 magnet / `.torrent`，抓下来后弹窗会给出 BT 命令：
+
+```
+aria2c --enable-dht=true --bt-max-peers=100 --seed-time=0 --file-allocation=none "magnet:?xt=urn:btih:…"
+```
+
+BT 不走 HTTP，MediaFire 那套 Cloudflare 拦不住。抓取脚本 `enrich_tm.py`（缓存 `raw/tm/`，可断点续跑），`watch_tm.sh` 会在网络恢复后自动开跑并重新分片。
+
 ### MediaFire 不行
 
 MediaFire 文件页被 Cloudflare 保护，curl 直接拿是 `307 → ?action=check → 403`，必须浏览器执行 JS 才出真实 CDN 地址。所以 MediaFire 行**不显示** aria2 按钮，只能点「打开」在浏览器里下。

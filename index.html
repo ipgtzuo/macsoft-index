@@ -272,7 +272,8 @@ function openDl(it){
         if(fn === "file" || fn === l.host) fn = segs[segs.length - 2] || "";
         try { fn = decodeURIComponent(fn); } catch(_) {}
         fn = (fn || l.url).replace(/\+/g, " ").slice(0, 74);
-        const dn = !!l.direct || ARIA_RE.test(l.url);
+        const isBT = /^magnet:/i.test(l.url);
+        const dn = !!l.direct || isBT || ARIA_RE.test(l.url);
         const aurl = l.direct || l.url;
         return `<div class="dlrow">
           <span class="dlh">${esc(l.host)}</span>
@@ -295,7 +296,7 @@ function openDl(it){
     copy(all, $("#mall"));
   };
   const dlSet = () => (d.variants || []).flatMap(v => v.links)
-    .filter(l => l.direct || ARIA_RE.test(l.url))
+    .filter(l => l.direct || /^magnet:/i.test(l.url) || ARIA_RE.test(l.url))
     .map(l => ({ url: l.direct || l.url, out: outOf(l, fileName(l.url)) }));
   $("#maria").onclick = () => {
     const set = dlSet();
@@ -316,7 +317,8 @@ function openDl(it){
     for(const x of set){
       try{
         const pxv = ($("#mproxy").value || "").trim();
-        const opts = { out: x.out, header: [UA_HDR] };
+        const opts = /^magnet:/i.test(x.url) ? { "seed-time": "0", "bt-max-peers": "100" }
+                                             : { out: x.out, header: [UA_HDR] };
         if(pxv) opts["all-proxy"] = /^https?:\/\//.test(pxv) ? pxv : "http://" + pxv;
         const r = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ jsonrpc: "2.0", id: "macsoft", method: "aria2.addUri",
@@ -344,6 +346,8 @@ function fileName(u){
 }
 
 function ariaCmd(url, out){
+  if(/^magnet:/i.test(url))
+    return `aria2c --enable-dht=true --bt-max-peers=100 --seed-time=0 --file-allocation=none "${url}"`;
   return `aria2c -x16 -s16 -k1M --file-allocation=none -o "${out}" --header="${UA_HDR}" "${url}"`;
 }
 
