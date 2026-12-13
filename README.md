@@ -1,5 +1,23 @@
 # Mac 资源库 · 本地索引
 
+把 5 个 Mac 软件/游戏站的列表抓成本地可检索的静态站点，卡片点开跳原站。
+
+**线上**：https://ipgtzuo.github.io/macsoft-index/
+**仓库**：https://github.com/ipgtzuo/macsoft-index
+
+## 数据规模（全量）
+
+| 来源 | 条目 | 说明 |
+|---|---|---|
+| torrentmac.net | 10,156 | 508 页 × 20，509 页起返回 403 |
+| imacos.top | 16,826 | 软件 421 页 + 游戏 125 页 |
+| appstorrent.ru | 5,852 | games 59 + programs 32 + plugins 35 页 |
+| macked.app | 2,823 | 179 页 |
+| xclient.info | 239 | 10 个分类各 1 页，站点无分页 |
+| **合计** | **35,896** | 软件 26,373 / 游戏 7,861 / 插件 1,662 |
+
+
+
 把 5 个 Mac 资源站的列表页抓成本地一份索引，用本地网页浏览、搜索、按分类过滤。
 不镜像文件、不下载 dmg，卡片点开跳回原站。
 

@@ -150,6 +150,7 @@ footer{margin-top:46px;padding-top:18px;border-top:1px solid var(--line);color:v
 <script>
 const SRC_ORDER = ["imacos","xclient","macked","appstorrent","torrentmac"];
 const TYPE_LABEL = {all:"全部", app:"软件", game:"游戏", plugin:"插件"};
+let BOUND = false;
 let DATA = [], view = [], type = "all", srcs = new Set(), groups = new Set(), sort = "mix", page = 0, onlyDl = false;
 const PAGE = 96;
 
@@ -203,7 +204,8 @@ function render(reset){
     grid.appendChild(frag);
   }
   const total = view.length;
-  $("#stat").textContent = `${total} 项 / 共 ${DATA.length}`;
+  $("#stat").innerHTML = `${total} 项 / 共 ${STATS ? STATS.total : DATA.length}`
+    + (LOADING ? ` <span style="color:#f0b36a">· 载入中 ${DATA.length}/${STATS.total}</span>` : "");
   $("#more").hidden = (page+1)*PAGE >= total;
   $("#foot-left").textContent = `显示 ${Math.min((page+1)*PAGE,total)} / ${total}`;
 }
@@ -320,6 +322,7 @@ function buildControls(){
   const order = ["游戏","应用","插件","系统","开发","设计","影音","办公","网络","安全","效率","装机","阅读","其他"];
   $("#catbar").innerHTML = order.filter(g=>byGroup[g])
     .map(g=>`<div class="chip" data-g="${g}">${g}<span style="color:#5f6773">${byGroup[g]}</span></div>`).join("");
+  if(!BOUND){ BOUND = true;
   $("#catbar").addEventListener("click", e=>{
     const c = e.target.closest(".chip"); if(!c) return;
     const g = c.dataset.g, on = groups.has(g);
@@ -345,6 +348,7 @@ function buildControls(){
     apply();
   });
   $("#more").addEventListener("click", ()=>{ page++; render(false); });
+  }  // end BOUND
 }
 
 $("#mclose").onclick = () => $("#modal").classList.remove("on");
