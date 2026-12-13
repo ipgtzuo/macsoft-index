@@ -5,3 +5,4 @@ preview*.png
 __pycache__/
 .DS_Store
 grab_more.sh
+data.json

@@ -191,6 +191,30 @@ def parse_torrentmac(h, page_url):
             "downloads": None,
             "excerpt": ", ".join(clean(x) for x in tags)[:120],
         })
+    # 分页列表结构：<main id="main"> 内 <article id="post-N">
+    mm = re.search(r'<main id="main".*?</main>', h, re.S)
+    if mm:
+        for blk in re.split(r'<article id="post-\d+"', mm.group(0))[1:]:
+            blk = blk[:3000]
+            a = re.search(r'<a href="([^"]+)"\s+title="([^"]+)"\s+class="home-thumb"', blk)
+            if not a:
+                continue
+            url, title = a.group(1), a.group(2)
+            img = re.search(r'<img[^>]+src="([^"]+)"', blk)
+            cats = re.findall(r'rel="category tag">([^<]+)<', blk)
+            dt = re.search(r'<time[^>]*datetime="([\d-]+)"', blk)
+            catname = ", ".join(dict.fromkeys(clean(c) for c in cats)) if cats else ""
+            out.append({
+                "src": "torrentmac", "srcName": SITES["torrentmac"],
+                "url": abs_url(base, url),
+                "title": clean(title),
+                "img": abs_url(base, img.group(1)) if img else "",
+                "cat": catname,
+                "type": "game" if re.search(r"games?|Игры", catname, re.I) else "app",
+                "date": dt.group(1) if dt else "",
+                "views": None, "arch": None, "ver": None, "mode": None,
+                "size": None, "downloads": None, "excerpt": "",
+            })
     return out
 
 

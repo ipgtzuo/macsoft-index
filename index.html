@@ -287,8 +287,9 @@ function copy(text, btn){
 }
 
 function buildControls(){
-  const counts = {all:DATA.length, app:0, game:0, plugin:0};
-  DATA.forEach(i=>counts[i.type]=(counts[i.type]||0)+1);
+  const counts = {all:0, app:0, game:0, plugin:0};
+  if(STATS){ counts.all = STATS.total; Object.assign(counts, STATS.byType); }
+  else { counts.all = DATA.length; DATA.forEach(i=>counts[i.type]=(counts[i.type]||0)+1); }
   $("#tabs").innerHTML =
     Object.entries(TYPE_LABEL).map(([k,v])=>
       `<div class="tab${k==="all"?" on":""}" data-type="${k}">${v}<span class="n">${counts[k]||0}</span></div>`
@@ -303,17 +304,19 @@ function buildControls(){
      </select>`;
 
   const bySrc = {};
-  DATA.forEach(i=>bySrc[i.src]=(bySrc[i.src]||0)+1);
-  const nDl = DATA.filter(i=>i.dl && i.dl.n).length;
+  if(STATS) Object.assign(bySrc, STATS.bySrc);
+  else DATA.forEach(i=>bySrc[i.src]=(bySrc[i.src]||0)+1);
+  const nDl = STATS ? STATS.nDl : DATA.filter(i=>i.dl && i.dl.n).length;
   $("#srcbar").innerHTML = [...SRC_ORDER.filter(s=>bySrc[s]),...Object.keys(bySrc).filter(s=>!SRC_ORDER.includes(s))]
-    .map(s=>`<div class="chip" data-src="${s}">${esc((DATA.find(d=>d.src===s)||{}).srcName||s)}
+    .map(s=>`<div class="chip" data-src="${s}">${esc((STATS && STATS.srcName && STATS.srcName[s]) || (DATA.find(d=>d.src===s)||{}).srcName || s)}
       <span style="color:#5f6773">${bySrc[s]}</span></div>`).join("")
     + (nDl ? `<div class="chip" id="onlydl" title="只看已抓到直链的条目">⬇ 仅直链 <span style="color:#5f6773">${nDl}</span></div>` : "");
   const od = $("#onlydl");
   if(od) od.onclick = e => { e.stopPropagation(); onlyDl = !onlyDl; od.classList.toggle("on", onlyDl); apply(); };
 
   const byGroup = {};
-  DATA.forEach(i=>byGroup[i.group]=(byGroup[i.group]||0)+1);
+  if(STATS) Object.assign(byGroup, STATS.byGroup);
+  else DATA.forEach(i=>byGroup[i.group]=(byGroup[i.group]||0)+1);
   const order = ["游戏","应用","插件","系统","开发","设计","影音","办公","网络","安全","效率","装机","阅读","其他"];
   $("#catbar").innerHTML = order.filter(g=>byGroup[g])
     .map(g=>`<div class="chip" data-g="${g}">${g}<span style="color:#5f6773">${byGroup[g]}</span></div>`).join("");
@@ -354,14 +357,31 @@ document.addEventListener("keydown", e=>{
   if(e.key==="/" && document.activeElement!==$("#q")){ e.preventDefault(); $("#q").focus(); }
 });
 
-fetch("data.json").then(r=>r.json()).then(d=>{
-  DATA = d;
+let STATS = null, LOADING = false;
+
+async function fetchJSON(u){ const r = await fetch(u, {cache:"no-cache"}); if(!r.ok) throw new Error(u+" "+r.status); return r.json(); }
+
+(async ()=>{
+  try{
+    STATS = await fetchJSON("data/meta.json");
+  }catch(e){
+    $("#grid").innerHTML = '<div class="empty">数据读取失败：'+esc(String(e))+'<br>请通过本地 HTTP 服务打开（bash serve.sh）</div>';
+    return;
+  }
+  LOADING = true;
+  const tip = () => { $("#stat").innerHTML = esc(`${DATA.length} 项 / 共 ${STATS.total}`) + ` <span style="color:#f0b36a">· 载入中 ${DATA.length}/${STATS.total}</span>`; };
+  for(let i=0;i<STATS.shards;i++){
+    let arr;
+    try{ arr = await fetchJSON(`data/p${i}.json`); }catch(e){ break; }
+    DATA = DATA.concat(arr);
+    if(i===0){ buildControls(); apply(); }
+    else tip();
+  }
+  LOADING = false;
   buildControls();
   apply();
-  console.log("[macsoft] loaded", d.length);
-}).catch(e=>{
-  $("#grid").innerHTML = '<div class="empty">data.json 读取失败：'+esc(String(e))+'<br>请通过本地 HTTP 服务打开（bash serve.sh）</div>';
-});
+  console.log("[macsoft] loaded", DATA.length, "of", STATS.total);
+})();
 </script>
 </body>
 </html>
