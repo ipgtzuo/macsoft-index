@@ -1,0 +1,7 @@
+# 抓取缓存与原图，不进仓库
+raw/
+preview.png
+*.pyc
+__pycache__/
+.DS_Store
+grab_more.sh

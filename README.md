@@ -1,0 +1,55 @@
+# Mac 资源库 · 本地索引
+
+把 5 个 Mac 资源站的列表页抓成本地一份索引，用本地网页浏览、搜索、按分类过滤。
+不镜像文件、不下载 dmg，卡片点开跳回原站。
+
+## 启动
+
+```bash
+cd "macsoft-index"
+./serve.sh          # 默认 8808
+# 或
+python3 -m http.server 8808 --bind 127.0.0.1
+```
+
+打开 <http://127.0.0.1:8808/index.html>。必须走 HTTP，直接双击 index.html 会因为
+`fetch('data.json')` 的 file:// 限制而空白。
+
+## 数据
+
+`data.json` — 1023 条，按 URL 去重：
+
+| 来源 | 条数 | 站点 |
+|---|---|---|
+| appstorrent | 367 | appstorrent.ru（俄站，Native/Wineskin 标注） |
+| xclient | 239 | xclient.info |
+| imacos | 234 | imacos.top（黑苹果屋） |
+| macked | 112 | macked.app（精品MAC应用） |
+| torrentmac | 71 | torrentmac.net（Mac Torrents） |
+
+类型：软件 559 / 游戏 368 / 插件 96。
+中文分组 14 类：游戏 368、其他 106、插件 96、系统 88、应用 81、影音 63、设计 53、
+开发 41、网络 31、办公 27、安全 24、装机 22、效率 16、阅读 7。
+
+单条字段：`title / url / img / src / srcName / type / group / cat / date / ver / size /
+arch / osver / mode / excerpt / downloads / views`。没有的字段为 `null`。
+
+## 更新抓取
+
+```bash
+python3 fetch.py              # 联网重抓，raw/ 存原始 HTML，输出 data.json
+ONLY_CACHE=1 python3 fetch.py # 只重解析 raw/ 缓存，不联网
+```
+
+- 抓取用系统 `curl`（urllib 会 IncompleteRead），每站重试 4 次、间隔 2.5s，站间 1.6s。
+- 想加站点：在 `fetch.py` 里加一个 `parse_<site>()`，并登记到 `SITES`、`SRC_ORDER`。
+- `classify()` 决定中文分组（先匹配 `cat`，再匹配 `title` 的 `GROUP_MAP` 关键词）。
+
+## 已知情况
+
+- 图片是原站 CDN 直链（`referrerpolicy="no-referrer"` 已设），**不落地**。
+  连不上时卡片显示标题首字母占位——torrentmac.net 的图片在当前网络下基本超时，属正常现象。
+- `torrentmac` 只有 71 条：该站分类页 `?page=N` 极慢，翻页到第 3 页后多数超时，后续可单独补抓。
+- 日期只有 305 条（imacos / torrentmac 有），其余站点列表页不显示日期，卡片上就不显示。
+- 排序「推荐混排」按来源轮转交错，保证首屏各家都有；「最近更新」把无日期条目排在末尾。
+- 分类 chip 是单选，点选时会自动把类型切回「全部」，避免出现「游戏 + 设计 = 0 项」的空视图。
