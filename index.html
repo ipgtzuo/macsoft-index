@@ -144,7 +144,7 @@ footer{margin-top:46px;padding-top:18px;border-top:1px solid var(--line);color:v
     <div class="mhead"><h3 id="mtitle"></h3><button class="mx" id="mclose">×</button></div>
     <div class="mmeta" id="mmeta"></div>
     <div class="mbody" id="mbody"></div>
-    <div class="mfoot"><input id="mproxy" class="proxyin" placeholder="代理 127.0.0.1:7890（可选）" spellcheck="false"><button class="mini" id="maria">aria2 命令</button><button class="mini" id="mlist">下载 .aria2 列表</button><button class="mini" id="mrpc">推送到本地 aria2</button><button class="mini" id="mall">复制全部链接</button><a class="mini" id="mpage" target="_blank" rel="noopener noreferrer">打开原站页面</a></div>
+    <div class="mfoot"><input id="mproxy" class="proxyin" placeholder="代理（留空=直连，如 127.0.0.1:7890）" spellcheck="false"><button class="mini" id="maria">aria2 命令</button><button class="mini" id="mlist">下载 .aria2 列表</button><button class="mini" id="mrpc">推送到本地 aria2</button><button class="mini" id="mall">复制全部链接</button><a class="mini" id="mpage" target="_blank" rel="noopener noreferrer">打开原站页面</a></div>
   </div>
 </div>
 <script>
@@ -289,8 +289,12 @@ function openDl(it){
   $("#mbody").querySelectorAll("[data-copy]").forEach(b => b.onclick = () => copy(b.dataset.copy, b));
   $("#mbody").querySelectorAll("[data-aria]").forEach(b => b.onclick = () => copy(ariaCmdP(b.dataset.aria, b.dataset.out), b));
   const px = $("#mproxy");
-  px.value = localStorage.getItem("macsoft_proxy") || "";
-  px.oninput = () => localStorage.setItem("macsoft_proxy", px.value.trim());
+  px.value = localStorage.getItem("macsoft_proxy_v2") || "";
+  px.classList.toggle("on", !!px.value.trim());
+  px.oninput = () => {
+    localStorage.setItem("macsoft_proxy_v2", px.value.trim());
+    px.classList.toggle("on", !!px.value.trim());
+  };
   $("#mall").onclick = () => {
     const all = (d.variants || []).flatMap(v => v.links.map(l => l.url)).join("\n");
     copy(all, $("#mall"));
@@ -313,22 +317,49 @@ function openDl(it){
     const set = dlSet();
     if(!set.length) return tipBtn($("#mrpc"), "无可用直链");
     const btn = $("#mrpc"); btn.textContent = "推送中…"; btn.disabled = true;
-    let ok = 0;
+    const pxv = ($("#mproxy").value || "").trim();
+    const gids = []; let failMsg = "";
     for(const x of set){
       try{
-        const pxv = ($("#mproxy").value || "").trim();
         const opts = /^magnet:/i.test(x.url) ? { "seed-time": "0", "bt-max-peers": "100" }
                                              : { out: x.out, header: [UA_HDR] };
         if(pxv) opts["all-proxy"] = /^https?:\/\//.test(pxv) ? pxv : "http://" + pxv;
         const r = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ jsonrpc: "2.0", id: "macsoft", method: "aria2.addUri",
             params: [[x.url], opts] }) });
-        const j = await r.json(); if(j.result) ok++;
-      }catch(e){ break; }
+        const j = await r.json();
+        if(j.result) gids.push(j.result);
+        else if(j.error) failMsg = "aria2:" + (j.error.message || "").slice(0, 24);
+      }catch(e){ failMsg = "本地 aria2 未响应"; break; }
+    }
+    // 回查真实状态：addUri 成功≠下载成功，代理不通会立刻 error
+    let errMsg = "", noConn = 0, alive = 0;
+    if(gids.length){
+      await new Promise(r => setTimeout(r, 2200));
+      for(const g of gids){
+        try{
+          const r2 = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ jsonrpc: "2.0", id: "macsoft", method: "aria2.tellStatus",
+              params: [g, ["status", "connections", "errorCode", "errorMessage"]] }) });
+          const s = (await r2.json()).result;
+          if(!s) continue;
+          if(s.status === "error"){ errMsg = s.errorMessage || ("错误码 " + s.errorCode); break; }
+          if(s.status === "active" || s.status === "waiting"){
+            alive++;
+            if(!Number(s.connections)) noConn++;
+          }
+        }catch(_){}
+      }
     }
     btn.disabled = false;
-    if(ok){ btn.textContent = `已推送 ${ok} 个`; setTimeout(()=>btn.textContent="推送到本地 aria2", 1600); }
-    else { btn.textContent = "本地 aria2 未响应"; setTimeout(()=>btn.textContent="推送到本地 aria2", 2200); }
+    const reset = () => { btn.textContent = "推送到本地 aria2"; };
+    if(errMsg){ btn.textContent = "失败:" + errMsg.slice(0, 30); setTimeout(reset, 5000); }
+    else if(failMsg){ btn.textContent = failMsg.slice(0, 28); setTimeout(reset, 3200); }
+    else if(gids.length && noConn === alive && alive > 0){
+      btn.textContent = `已推送 ${gids.length} 个·无连接`; setTimeout(reset, 3000);
+    }
+    else if(gids.length){ btn.textContent = `已推送 ${gids.length} 个`; setTimeout(reset, 1800); }
+    else { btn.textContent = "推送失败"; setTimeout(reset, 2000); }
   };
   $("#modal").classList.add("on");
 }
