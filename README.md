@@ -115,3 +115,43 @@ ONLY_CACHE=1 python3 fetch.py # 只重解析 raw/ 缓存，不联网
 - 日期只有 305 条（imacos / torrentmac 有），其余站点列表页不显示日期，卡片上就不显示。
 - 排序「推荐混排」按来源轮转交错，保证首屏各家都有；「最近更新」把无日期条目排在末尾。
 - 分类 chip 是单选，点选时会自动把类型切回「全部」，避免出现「游戏 + 设计 = 0 项」的空视图。
+
+## aria2 直连下载
+
+弹窗里每条链接旁边有 `aria2` 按钮，复制一条可直接跑的 `aria2c` 命令；底部三个按钮：
+
+| 按钮 | 作用 |
+|---|---|
+| `aria2 命令` | 当前条目全部可直连 URL 的命令行，一行一条 |
+| `下载 .aria2 列表` | 生成 aria2 输入文件（`URL` + 缩进 `out=`），存成 `<标题>.aria2.txt`，之后 `aria2c -i 文件名` |
+| `推送到本地 aria2` | POST 到 `http://127.0.0.1:6800/jsonrpc` 添加任务 |
+
+### Mail.ru 直链（已破解）
+
+`cloud.mail.ru/public/A/B` 是分享页，不能直接喂给 aria2。`fix_mailru.py` 会把它换成：
+
+```
+https://clocloXX.cloud.mail.ru/weblink/view/A/B
+```
+
+实测该地址返回 `206 Partial Content` + `Accept-Ranges: bytes`，aria2 多线程直接生效。同一个 23.7GB 文件在本机实测：
+
+| 方式 | 速度 |
+|---|---|
+| 单线程 `-x1 -s1` | 4.1 MB/s（14 秒 57.9 MB） |
+| 16 线程 `-x16 -s16 -k1M` | 383 MB/s（58 秒 22.2 GB 全下完） |
+
+节点域名（`cloclo61/64/67…`）从 `https://cloud.mail.ru/api/v2/dispatcher?api=2` 的 `weblink_view[0].url` 取，`fix_mailru.py` 每次重跑都会刷新。
+
+### MediaFire 不行
+
+MediaFire 文件页被 Cloudflare 保护，curl 直接拿是 `307 → ?action=check → 403`，必须浏览器执行 JS 才出真实 CDN 地址。所以 MediaFire 行**不显示** aria2 按钮，只能点「打开」在浏览器里下。
+
+### 本地 aria2 开 RPC
+
+```bash
+aria2c --enable-rpc --rpc-listen-all=false --rpc-allow-origin-all   --rpc-secret=   --dir=$HOME/Downloads --continue=true -x16 -s16 -k1M
+```
+
+`--rpc-allow-origin-all` 是必须的，否则浏览器跨域推任务会被拒。
+

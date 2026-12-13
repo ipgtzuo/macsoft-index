@@ -144,7 +144,7 @@ footer{margin-top:46px;padding-top:18px;border-top:1px solid var(--line);color:v
     <div class="mhead"><h3 id="mtitle"></h3><button class="mx" id="mclose">×</button></div>
     <div class="mmeta" id="mmeta"></div>
     <div class="mbody" id="mbody"></div>
-    <div class="mfoot"><button class="mini" id="mall">复制全部链接</button><a class="mini" id="mpage" target="_blank" rel="noopener noreferrer">打开原站页面</a></div>
+    <div class="mfoot"><input id="mproxy" class="proxyin" placeholder="代理 127.0.0.1:7890（可选）" spellcheck="false"><button class="mini" id="maria">aria2 命令</button><button class="mini" id="mlist">下载 .aria2 列表</button><button class="mini" id="mrpc">推送到本地 aria2</button><button class="mini" id="mall">复制全部链接</button><a class="mini" id="mpage" target="_blank" rel="noopener noreferrer">打开原站页面</a></div>
   </div>
 </div>
 <script>
@@ -253,6 +253,16 @@ function openDl(it){
   meta.push(it.srcName);
   $("#mmeta").innerHTML = meta.map(m => `<span>${esc(m)}</span>`).join("");
 
+  const extOf = () => {
+    for(const v of (d.variants || [])) for(const l of (v.links || [])){
+      const m = ((l.file || "") + " " + l.url).match(/\.(dmg|zip|pkg|rar|7z|iso)$/i);
+      if(m) return m[1].toLowerCase();
+    }
+    return "dmg";
+  };
+  const titleName = () => (it.title || "download").replace(/[\\/:*?"<>|]/g, "_").replace(/\s+/g, " ").trim().slice(0, 70);
+  const outOf = (l, fn) => l.file || (/cloud\.mail\.ru/.test(l.url) ? `${titleName()}.${extOf()}` : fn);
+
   const rows = (d.variants || []).map(v => `
     <div class="dlv">
       <div class="dlv-l">${esc(v.label)}</div>
@@ -262,9 +272,12 @@ function openDl(it){
         if(fn === "file" || fn === l.host) fn = segs[segs.length - 2] || "";
         try { fn = decodeURIComponent(fn); } catch(_) {}
         fn = (fn || l.url).replace(/\+/g, " ").slice(0, 74);
+        const dn = !!l.direct || ARIA_RE.test(l.url);
+        const aurl = l.direct || l.url;
         return `<div class="dlrow">
           <span class="dlh">${esc(l.host)}</span>
-          <span class="dlu" title="${esc(l.url)}">${esc(fn)}</span>
+          <span class="dlu" title="${esc(l.url)}">${esc(outOf(l, fn))}</span>
+          ${dn ? `<button class="mini" data-aria="${esc(aurl)}" data-out="${esc(outOf(l, fn))}" title="复制 aria2c 命令">aria2</button>` : ""}
           <button class="mini" data-copy="${esc(l.url)}">复制</button>
           <a class="mini" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">打开</a>
         </div>`;
@@ -273,11 +286,85 @@ function openDl(it){
   $("#mpage").href = it.url;
   $("#mbody").innerHTML = rows || '<div class="empty">这条没有抓到直链</div>';
   $("#mbody").querySelectorAll("[data-copy]").forEach(b => b.onclick = () => copy(b.dataset.copy, b));
+  $("#mbody").querySelectorAll("[data-aria]").forEach(b => b.onclick = () => copy(ariaCmdP(b.dataset.aria, b.dataset.out), b));
+  const px = $("#mproxy");
+  px.value = localStorage.getItem("macsoft_proxy") || "";
+  px.oninput = () => localStorage.setItem("macsoft_proxy", px.value.trim());
   $("#mall").onclick = () => {
     const all = (d.variants || []).flatMap(v => v.links.map(l => l.url)).join("\n");
     copy(all, $("#mall"));
   };
+  const dlSet = () => (d.variants || []).flatMap(v => v.links)
+    .filter(l => l.direct || ARIA_RE.test(l.url))
+    .map(l => ({ url: l.direct || l.url, out: outOf(l, fileName(l.url)) }));
+  $("#maria").onclick = () => {
+    const set = dlSet();
+    if(!set.length) return tipBtn($("#maria"), "无可用直链");
+    copy(set.map(x => ariaCmdP(x.url, x.out)).join("\n\n"), $("#maria"));
+  };
+  $("#mlist").onclick = () => {
+    const set = dlSet();
+    if(!set.length) return tipBtn($("#mlist"), "无可用直链");
+    const body = set.map(x => `${x.url}\n  out=${x.out}\n  header=${UA_HDR}`).join("\n");
+    dlText(`${(it.title || "downloads").replace(/[\\/:*?"<>|]/g, "_").slice(0, 60)}.aria2.txt`, body);
+  };
+  $("#mrpc").onclick = async () => {
+    const set = dlSet();
+    if(!set.length) return tipBtn($("#mrpc"), "无可用直链");
+    const btn = $("#mrpc"); btn.textContent = "推送中…"; btn.disabled = true;
+    let ok = 0;
+    for(const x of set){
+      try{
+        const pxv = ($("#mproxy").value || "").trim();
+        const opts = { out: x.out, header: [UA_HDR] };
+        if(pxv) opts["all-proxy"] = /^https?:\/\//.test(pxv) ? pxv : "http://" + pxv;
+        const r = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: "macsoft", method: "aria2.addUri",
+            params: [[x.url], opts] }) });
+        const j = await r.json(); if(j.result) ok++;
+      }catch(e){ break; }
+    }
+    btn.disabled = false;
+    if(ok){ btn.textContent = `已推送 ${ok} 个`; setTimeout(()=>btn.textContent="推送到本地 aria2", 1600); }
+    else { btn.textContent = "本地 aria2 未响应"; setTimeout(()=>btn.textContent="推送到本地 aria2", 2200); }
+  };
   $("#modal").classList.add("on");
+}
+
+const UA_HDR = "User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+const ARIA_RE = /pixeldrain\.com|gofile\.io|dropbox\.com|1drv\.ms|onedrive\.live\.com|disk\.yandex|drive\.google\.com|mega\.nz/i;
+const RPC = "http://127.0.0.1:6800/jsonrpc";
+
+function fileName(u){
+  const segs = u.split("?")[0].split("/").filter(Boolean);
+  let fn = segs[segs.length - 1] || "download.bin";
+  if(fn === "file") fn = segs[segs.length - 2] || fn;
+  try { fn = decodeURIComponent(fn); } catch(_) {}
+  return fn.replace(/\+/g, " ").replace(/[\\/:*?"<>|]/g, "_").slice(0, 80) || "download.bin";
+}
+
+function ariaCmd(url, out){
+  return `aria2c -x16 -s16 -k1M --file-allocation=none -o "${out}" --header="${UA_HDR}" "${url}"`;
+}
+
+function ariaCmdP(url, out){
+  const px = ($("#mproxy").value || "").trim();
+  const base = ariaCmd(url, out);
+  if(!px) return base;
+  const p = /^https?:\/\//.test(px) ? px : "http://" + px;
+  return base.replace("aria2c ", `aria2c --all-proxy=${p} `);
+}
+
+function dlText(name, text){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function tipBtn(btn, msg){
+  const t = btn.textContent; btn.textContent = msg;
+  setTimeout(() => btn.textContent = t, 1500);
 }
 
 function copy(text, btn){
