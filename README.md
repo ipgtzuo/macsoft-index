@@ -143,6 +143,12 @@ https://clocloXX.cloud.mail.ru/weblink/view/A/B
 
 节点域名（`cloclo61/64/67…`）从 `https://cloud.mail.ru/api/v2/dispatcher?api=2` 的 `weblink_view[0].url` 取，`fix_mailru.py` 每次重跑都会刷新。
 
+### 代理
+
+弹窗左下角有代理输入框（例 `127.0.0.1:7890`），填了以后生成的所有命令自动带 `--all-proxy`，RPC 推送也会带上 `all-proxy` 选项。值存在 localStorage，下次打开还在。
+
+Mail.ru 和 MediaFire 在国内都需要代理才能连。
+
 ### MediaFire 不行
 
 MediaFire 文件页被 Cloudflare 保护，curl 直接拿是 `307 → ?action=check → 403`，必须浏览器执行 JS 才出真实 CDN 地址。所以 MediaFire 行**不显示** aria2 按钮，只能点「打开」在浏览器里下。
